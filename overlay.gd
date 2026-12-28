@@ -47,17 +47,25 @@ func _draw() -> void:
 			caption("%d DMG   ·   %s" % [get_parent().powers()[i],MODE[i]],x,495,15,color)
 		caption("Click a boon or press 1, 2, 3",640,596,20,DIM)
 		return
+	if not g.offers.is_empty():
+		draft_menu(g)
+		return
+	progression(g)
 	var tint: Color = C.COLORS[g.weapon]
 	feedback(g,tint)
 	for i in 5:
 		draw_rect(Rect2(80+i*39,32,34,13),Color("ff7065") if i<g.hp else Color("303949"))
-	caption(C.NAMES[g.weapon],640,47,24,tint)
+	caption(C.NAMES[g.weapon]+("   ↑" if g.boost>0 else ""),640,37,22,tint)
 	caption("%03d kills     /     %ds" % [g.kills,g.elapsed],1090,47,20)
 	caption("WASD   Move       "+("Auto-fire" if g.weapon==0 else "Mouse   Aim       Hold click or Space   Attack")+"       P   Pause       R   Reselect       M   "+("Unmute" if get_parent().sound.muted else "Mute"),640,697,17,DIM)
 	if g.hp <= 0 or get_parent().paused:
 		draw_rect(Rect2(0,0,1280,720),Color("050b19dd"))
 		caption("Signal lost" if g.hp<=0 else "Paused",640,318,52)
 		caption("%s    /    %d kills    /    %ds" % [C.NAMES[g.weapon],g.kills,g.elapsed],640,375,23,tint)
+		var summary := PackedStringArray()
+		for source in g.totals:
+			summary.append("%s  %d" % [source,g.totals[source]])
+		caption("    /    ".join(summary),640,525,18,DIM)
 		caption("R   Choose another boon" if g.hp<=0 else "P   Resume",640,445,20)
 
 var strike_time := -1.0
@@ -105,3 +113,64 @@ func feedback(g: C, tint: Color) -> void:
 		draw_string(ThemeDB.fallback_font,at,hit.text,HORIZONTAL_ALIGNMENT_LEFT,-1,19,Color(WHITE,alpha))
 	if g.immune>0.78:
 		draw_rect(Rect2(0,0,1280,720),Color(1,0.2,0.15,(g.immune-0.78)*3),false,9)
+
+var pulses: Array[Dictionary] = []
+
+func ripple(pos: Vector2, source: String) -> void:
+	pulses.append({"center":pos,"color":C.BOONS[source][2],"time":get_parent().game.elapsed})
+
+func lightning(from: Vector2, to: Vector2) -> void:
+	pulses.append({"center":from,"end":to,"time":get_parent().game.elapsed})
+
+func progression(g: C) -> void:
+	for pos in g.drops:
+		var p := project(pos)
+		draw_circle(p,10,Color("41f7c52a"))
+		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*8,p+Vector2.RIGHT*5,p+Vector2.DOWN*8,p+Vector2.LEFT*5]),Color("61ffbf"))
+	while pulses and g.elapsed-pulses[0].time > 0.25:
+		pulses.pop_front()
+	for pulse in pulses:
+		var f: float = 1-(g.elapsed-pulse.time)*4
+		if pulse.has("end"):
+			var a := project(pulse.center)
+			var b := project(pulse.end)
+			var mid := (a+b)*0.5
+			draw_polyline(PackedVector2Array([a,mid+Vector2(5,-7),mid+Vector2(-5,7),b]),Color(1,0.9,0.4,f),4,true)
+		else:
+			var points := PackedVector2Array()
+			for i in 41:
+				points.append(project(pulse.center+Vector2.RIGHT.rotated(i*TAU/40)*C.RADIUS*(1-0.95*pow(f,4))))
+			draw_polyline(points,Color(pulse.color,f),2+4*f,true)
+	draw_rect(Rect2(80,57,1120,6),Color("243348"))
+	draw_rect(Rect2(80,57,1120.0*g.xp/g.required,6),C.COLORS[0])
+	caption("LV %d    %d / %d XP" % [g.level,g.xp,g.required],395,43,17,C.COLORS[0])
+	var build := PackedStringArray()
+	for name_ in g.ranks:
+		build.append("%s %d" % [name_,g.ranks[name_]])
+	caption("   ·   ".join(build),640,666,16,DIM)
+
+func draft_menu(g: C) -> void:
+	draw_rect(Rect2(0,0,1280,720),Color("050b19ef"))
+	caption("LEVEL  %02d     /     %s" % [g.level,C.NAMES[g.weapon].to_upper()],640,97,18,C.COLORS[0])
+	caption("Choose a boon",640,163,48)
+	for i in 3:
+		var id := g.offers[i]
+		var data: Array = C.BOONS[id]
+		var color: Color = data[2]
+		var r := card(i)
+		var hover := r.has_point(get_local_mouse_position())
+		var x := r.get_center().x
+		draw_rect(r,INK.lerp(color,0.17 if hover else 0.065))
+		draw_rect(r,color if hover else color.darkened(0.6),false,2)
+		caption("0%d" % (i+1),x-130,258,16,color)
+		var center := Vector2(x,308)
+		var count := C.BOONS.keys().find(id)+3
+		for j in count:
+			var d := Vector2.UP.rotated(TAU*j/count)
+			draw_line(center+d*13,center+d*34,color,4,true)
+		draw_circle(center,6,color)
+		caption(id,x,392,31)
+		caption(data[0],x,432,18)
+		caption(data[1],x,460,17,DIM)
+		caption("RANK  %d" % (g.ranks.get(id,0)+1),x,504,15,color)
+	caption("Click a boon or press 1, 2, 3",640,594,20,DIM)

@@ -12,7 +12,7 @@ Run `./play.sh native` for offline practice or `./play.sh test` for the smoke te
 Click or press 1–3. Seeker shoots the nearest active enemy automatically.
 For Railshot and Crescent aim with the mouse and hold left click or Space.
 Move with WASD or arrows. P pauses or resumes. R returns to selection.
-Survive as long as possible. There is no victory timer or XP yet.
+Survive as long as possible. There is no victory timer yet.
 
 The fixed seed gives each weapon the same spawn rolls for comparison.
 Enemies telegraph for half a second before activation. Hits grant one second
@@ -39,7 +39,7 @@ M toggles synthesized effects for the session. Audio cues live in sfx.gd.
 
 ## Playtest backlog
 
-Prioritize XP pickups and a choice of three random boons at each level.
+Test the pacing of XP pickups and the three random choices at each level.
 Defer further camping changes until the build system is playable.
 
 - Try a larger arena. Keep the camera angle fixed and pan when the player
@@ -49,3 +49,15 @@ Defer further camping changes until the build system is playable.
 - Test ranged enemies against a stationary Crescent build.
   Check whether a stationary Crescent build still dominates and whether moving
   feels rewarding. A bigger arena alone still has defensible corners.
+
+## Progression
+
+Collect four green diamonds for the first level, then three more per
+threshold. Press 1–3 or click to rank up a boon. The draft pauses combat.
+Set draft_seed on Arena to a nonzero value to repeat rolls independently
+of the spawn seed. Try Aftershock with Conductor or Discharge with Magnet.
+Wave effects require a wave source before they enter the pool.
+
+Combat queues waves with a 100 ms delay and resolves up to 12 per tick.
+Only fresh kills and consumed pickups produce waves. Source totals use
+actual HP removed. Run ./play.sh test for the four-enemy chain fixture.

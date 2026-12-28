@@ -51,6 +51,7 @@ func _ready() -> void:
 
 const Combat = preload("res://combat.gd")
 @export var run_seed := 42
+@export var draft_seed := 0
 var game: Combat
 var overlay := preload("res://overlay.gd").new()
 var views := {}
@@ -58,10 +59,22 @@ var paused := false
 var effects := Node3D.new()
 
 func choose(index: int) -> void:
+	if game:
+		game.take(index)
+		set_pause(false)
+		return
 	game = Combat.new(index,run_seed)
+	if draft_seed == 0:
+		game.draft.randomize()
+	else:
+		game.draft.seed = draft_seed
 	game.enemy_hp = enemy_hp
 	game.power = powers()[index]
 	game.impact.connect(burst)
+	game.pickup.connect(sound.play.bind(Sound.Cue.XP))
+	game.level_up.connect(sound.play.bind(Sound.Cue.LEVEL))
+	game.wave.connect(overlay.ripple)
+	game.zap.connect(overlay.lightning)
 	game.fired.connect(fire)
 	add_child(effects)
 	overlay.queue_redraw()
@@ -83,7 +96,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		sound.toggle()
 		overlay.queue_redraw()
-	if not game:
+	var picking := not game or not game.offers.is_empty()
+	if picking:
 		if event is InputEventMouseMotion:
 			overlay.queue_redraw()
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -92,11 +106,11 @@ func _input(event: InputEvent) -> void:
 					choose(i)
 					return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if not game and event.keycode >= KEY_1 and event.keycode <= KEY_3:
+		if picking and event.keycode >= KEY_1 and event.keycode <= KEY_3:
 			choose(event.keycode-KEY_1)
 		elif game and event.keycode == KEY_R:
 			get_tree().reload_current_scene()
-		elif game and game.hp > 0 and event.keycode == KEY_P:
+		elif not picking and game.hp > 0 and event.keycode == KEY_P:
 			set_pause(not paused)
 
 func world(p: Vector2) -> Vector3:
@@ -169,6 +183,8 @@ func _physics_process(dt: float) -> void:
 	var held := Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var before := game.hp
 	game.step(dt,move,Vector2(point.x,point.z)-game.player,held,speed,acceleration)
+	if not game.offers.is_empty():
+		set_pause(true)
 	if game.hp < before:
 		sound.play(Sound.Cue.HURT)
 	pilot.position = world(game.player)+Vector3.UP*sin(game.elapsed*5)*0.06

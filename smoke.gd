@@ -5,6 +5,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	progression()
 	assert(C.in_arc(Vector2.RIGHT*C.REACH,Vector2.RIGHT))
 	assert(not C.in_arc(Vector2.RIGHT*(C.REACH+0.01),Vector2.RIGHT))
 	for side in [-1,1]:
@@ -56,3 +57,30 @@ func run() -> void:
 	assert(sim.hp==0 and sim.elapsed>4)
 	print("PASS: targeting, piercing, arc, scene integration, contact, idle safety and defeat")
 	quit()
+
+func progression() -> void:
+	var g := C.new(C.Weapon.RAILSHOT,7)
+	g.spawn_in = 100
+	for n in 5:
+		g.drops.append(Vector2.ZERO)
+	g.collect(0.016)
+	assert(g.level==2 and g.offers.size()==3 and g.drops.size()==1)
+	assert(not g.offers.has("Gravity Well") and not g.offers.has("Conductor"))
+	g.step(1,Vector2.RIGHT,Vector2.UP,true,9,78)
+	assert(g.elapsed==0 and g.player==Vector2.ZERO)
+	g.take(0)
+	g.collect(0.016)
+	assert(g.xp==1 and g.history.size()==1)
+	g.ranks={"Aftershock":1,"Conductor":1}
+	for i in 4:
+		var foe := C.Hunter.new(Vector2(i*3,0))
+		foe.warning=0
+		g.enemies.append(foe)
+	g.damage(g.enemies[0],200,Vector2.UP)
+	for i in 10:
+		g.elapsed += 0.11
+		g.resolve_waves()
+	assert(g.kills==4 and g.drops.size()==4 and g.pending.is_empty())
+	assert(g.totals=={"Railshot":100,"Aftershock":195,"Conductor":105})
+	assert(g.longest==6)
+	print("PASS: draft pause, XP carryover, chained kills, capped damage, termination")
