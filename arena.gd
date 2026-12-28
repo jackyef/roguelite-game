@@ -29,6 +29,8 @@ const Sound = preload("res://sfx.gd")
 var sound := Sound.new()
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		print("Browser navigation to arena ready (ms) ", JavaScriptBridge.get_interface("performance").now())
 	add_child(sound)
 	box(self, Vector3(0,-0.35,0), Vector3(56,0.65,36), Color("16243a"))
 	for x in range(-28,29,2):
@@ -105,7 +107,7 @@ func choose(index: int) -> void:
 	overlay.queue_redraw()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game and game.hp > 0:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and stage<0 and game and game.hp > 0:
 		set_pause(true)
 
 func set_pause(value: bool) -> void:
@@ -119,6 +121,13 @@ func set_pause(value: bool) -> void:
 	overlay.queue_redraw()
 
 func _input(event: InputEvent) -> void:
+	if not game and event is InputEventKey and event.pressed and event.keycode==KEY_T:
+		next_load()
+		return
+	if stage>=0:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_R:
+			get_tree().reload_current_scene()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		sound.toggle()
 		overlay.queue_redraw()
@@ -231,6 +240,8 @@ func sync_views() -> void:
 func _physics_process(dt: float) -> void:
 	if not game or paused or game.hp <= 0 or game.won:
 		return
+	if stage>=0:
+		replenish()
 	var move := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	move.x += int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 	move.y += int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W))
@@ -239,7 +250,7 @@ func _physics_process(dt: float) -> void:
 	var held := Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var before := game.hp
 	var previous_dashes := game.dashes
-	game.step(dt,move,Vector2(point.x,point.z)-game.player,held,speed,acceleration,dash_requested)
+	game.step(dt,Vector2.ZERO if stage>=0 else move,Vector2(point.x,point.z)-game.player,held,speed,acceleration,dash_requested)
 	dash_requested = false
 	if previous_dashes != game.dashes:
 		sound.play(Sound.Cue.DASH)
@@ -258,3 +269,56 @@ func _physics_process(dt: float) -> void:
 	pilot.visible = game.dash_time>0 or game.immune <= 0 or int(game.immune*14)%2 == 0
 	sync_views()
 	overlay.queue_redraw()
+
+# Wall-clock sampling exposes slow frames even when physics catch-up is capped.
+const LOADS := [100,250,500]
+var stage := -1
+var samples: Array[int] = []
+var results: Array[String] = []
+var last_frame := 0
+var started := 0
+var peak_fx := 0
+
+func next_load() -> void:
+	stage += 1
+	if stage == LOADS.size():
+		set_pause(true)
+		return
+	if game:
+		overlay.hits.clear()
+		overlay.pulses.clear()
+		game = null
+		remove_child(effects)
+		effects.queue_free()
+		effects = Node3D.new()
+	choose(Combat.Weapon.SEEKER)
+	game.sandbox = true
+	game.assisted = true
+	game.spawn_in = 999
+	game.immune = 999
+	game.ranks = {"Chain Lightning":3,"Crossfire":2,"Aftershock":1,"Burn":2,"Resonance":1}
+	peak_fx = 0
+	samples.clear()
+	started = Time.get_ticks_usec()
+	last_frame = started
+
+func replenish() -> void:
+	while game.enemies.size()<LOADS[stage]:
+		var i: int = game.enemies.size()+game.kills
+		var point := Vector2.RIGHT.rotated(i*2.39996)*(3.0+(i%70)*0.1)
+		game.add_enemy(point,Combat.K.HUNTER).warning = 0.5 if game.kills>0 else 0
+
+func _process(_delta: float) -> void:
+	if stage<0 or paused:
+		return
+	var now := Time.get_ticks_usec()
+	samples.append(now-last_frame)
+	last_frame = now
+	peak_fx = maxi(peak_fx,effects.get_child_count())
+	if now-started>=4000000:
+		samples.sort()
+		var row := "%d foes   /   %.1f FPS   /   %.1f ms p95   /   %d FX   /   %d kills" % [
+			LOADS[stage],samples.size()*1e6/(now-started),samples[ceili(samples.size()*0.95)-1]/1000.0,peak_fx,game.kills]
+		print(row)
+		results.append(row)
+		next_load()

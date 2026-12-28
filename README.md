@@ -89,3 +89,27 @@ Try these in the lab with G and B.
 - Crescent with Crossfire II, Moonwake III and Chain Lightning I
 - Railshot with Freeze, Burn, Thermal Shock and Resonance
 - Seeker with Poison, Contagion, Slow and Frostbite
+
+## Browser performance baseline
+
+Press T at starter selection and keep the tab visible for 12 seconds. R exits.
+Each four-second stage starts a fresh invulnerable Seeker with Crossfire,
+Chain Lightning, Burn, Aftershock and Resonance. Hunters refill each physics
+tick with normal spawn warnings after the first kills. Counts include those
+warnings. FX is peak sampled 3D effect nodes, excluding 2D rings and numbers.
+
+One local Chromium WebGL 2 run, single-threaded release, included stage setup.
+Navigation to arena initialization took 217 ms on reload, excluding first paint.
+The uncompressed HTML, JS, pack and WASM total about 32.4 MB.
+
+| Hunters | Mean FPS | p95 frame ms | Peak FX | Kills |
+|---|---|---|---|---|
+| 100 | 95.0 | 17.9 | 189 | 482 |
+| 250 | 23.2 | 175.1 | 258 | 1483 |
+| 500 | 4.6 | 294.1 | 252 | 1896 |
+
+Keep the normal spawn threshold at 110 pending further profiling. At 500
+active enemies separation can check 124,750 pairs per tick. View cleanup
+also scans enemy arrays per node. Time these separately from effect creation
+before optimizing. Slow frames limit physics catch-up, so kills per wall-clock
+second also depend on simulation throughput.

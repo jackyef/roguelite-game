@@ -47,6 +47,13 @@ func _draw() -> void:
 			caption("%d DMG   ·   %s" % [get_parent().powers()[i],MODE[i]],x,495,15,color)
 		caption("Click a boon or press 1, 2, 3",640,596,20,DIM)
 		return
+	if get_parent().stage>=0 and get_parent().paused:
+		draw_rect(Rect2(0,0,1280,720),INK)
+		caption("Chain reaction benchmark",640,170,36)
+		for i in get_parent().results.size():
+			caption(get_parent().results[i],640,270+i*65,24)
+		caption("FX counts peak active 3D effects     ·     R   Restart",640,550,19,DIM)
+		return
 	if get_parent().lab:
 		lab_menu(g)
 		return
