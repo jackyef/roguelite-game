@@ -7,6 +7,10 @@ checkout extract the official arm64 editor to .tools/Godot.app and create
 TPZ in ~/Downloads or retrieves it from Godot. Serve only web/ with WASM MIME type.
 Run `./play.sh native` for offline practice or `./play.sh test` for the smoke test.
 
+## Future sessions
+
+[Start with the project handoff](docs/handoffs/README.md) for endless survival, shareable scores and playtest ideas.
+
 ## Combat trial
 
 Click or press 1–3. Seeker shoots the nearest active enemy automatically.
