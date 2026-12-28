@@ -30,16 +30,30 @@ var sound := Sound.new()
 
 func _ready() -> void:
 	add_child(sound)
-	box(self, Vector3(0,-0.35,0), Vector3(28,0.65,18), Color("16243a"))
-	for x in range(-14,15,2):
-		box(self, Vector3(x,0,0), Vector3(0.025,0.01,18), Color("28405b"))
-	for z in range(-9,10,2):
-		box(self, Vector3(0,0,z), Vector3(28,0.01,0.025), Color("28405b"))
+	box(self, Vector3(0,-0.35,0), Vector3(56,0.65,36), Color("16243a"))
+	for x in range(-28,29,2):
+		box(self, Vector3(x,0,0), Vector3(0.025,0.01,36), Color("28405b"))
+	for z in range(-18,19,2):
+		box(self, Vector3(0,0,z), Vector3(56,0.01,0.025), Color("28405b"))
 	for side in [-1,1]:
-		for i in range(-6,7):
-			box(self, Vector3(i*2,0.04,side*9), Vector3(1.85,0.08,0.09), Color("427590"))
-		for i in range(-4,5):
-			box(self, Vector3(side*14,0.04,i*2), Vector3(0.09,0.08,1.85), Color("427590"))
+		for i in range(-13,14):
+			box(self, Vector3(i*2,0.04,side*18), Vector3(1.85,0.08,0.09), Color("427590"))
+		for i in range(-8,9):
+			box(self, Vector3(side*28,0.04,i*2), Vector3(0.09,0.08,1.85), Color("427590"))
+	for point in Combat.E.COVER:
+		var tower := MeshInstance3D.new()
+		var shape := CylinderMesh.new()
+		shape.radial_segments = 8
+		shape.top_radius = 0.9
+		shape.bottom_radius = 1.05
+		shape.height = 0.8
+		tower.mesh = shape
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("456486")
+		tower.material_override = mat
+		add_child(tower)
+		tower.position = Vector3(point.x,0.29,point.y)
+		box(tower,Vector3.UP*0.41,Vector3(0.85,0.04,0.85),Color("233c58")).rotation.y = PI/4
 	add_child(pilot)
 	box(pilot, Vector3.ZERO, Vector3(0.95,0.65,1.1), MINT, true)
 	box(pilot, Vector3(0,0.34,-0.12), Vector3(0.65,0.08,0.44), Color("09203a"))
@@ -56,6 +70,16 @@ var game: Combat
 var overlay := preload("res://overlay.gd").new()
 var views := {}
 var paused := false
+var dash_requested := false
+var camera_center := Vector2.ZERO
+
+func follow(dt: float) -> void:
+	var shift := game.player-camera_center
+	var goal := game.player-shift.clamp(Vector2(-2,-1.4),Vector2(2,1.4))
+	camera_center = camera_center.lerp(goal,1-exp(-10*dt)).clamp(Vector2(-14,-9),Vector2(14,9))
+	$Camera.position = Vector3(camera_center.x,20,15+camera_center.y)
+
+var lab := false
 var effects := Node3D.new()
 
 func choose(index: int) -> void:
@@ -75,6 +99,7 @@ func choose(index: int) -> void:
 	game.level_up.connect(sound.play.bind(Sound.Cue.LEVEL))
 	game.wave.connect(overlay.ripple)
 	game.zap.connect(overlay.lightning)
+	game.alert.connect(sound.play.bind(Sound.Cue.ALERT))
 	game.fired.connect(fire)
 	add_child(effects)
 	overlay.queue_redraw()
@@ -85,6 +110,7 @@ func _notification(what: int) -> void:
 
 func set_pause(value: bool) -> void:
 	paused = value
+	dash_requested = false
 	for tween in get_tree().get_processed_tweens():
 		if paused:
 			tween.pause()
@@ -96,6 +122,16 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		sound.toggle()
 		overlay.queue_redraw()
+	if game and game.hp>0 and not game.won and game.offers.is_empty():
+		if not paused and event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SHIFT:
+			dash_requested = true
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_B:
+			lab = not lab
+			set_pause(lab)
+			return
+		if lab:
+			overlay.lab_input(game,event)
+			return
 	var picking := not game or not game.offers.is_empty()
 	if picking:
 		if event is InputEventMouseMotion:
@@ -110,7 +146,7 @@ func _input(event: InputEvent) -> void:
 			choose(event.keycode-KEY_1)
 		elif game and event.keycode == KEY_R:
 			get_tree().reload_current_scene()
-		elif not picking and game.hp > 0 and event.keycode == KEY_P:
+		elif not picking and game.hp > 0 and not game.won and event.keycode == KEY_P:
 			set_pause(not paused)
 
 func world(p: Vector2) -> Vector3:
@@ -121,6 +157,8 @@ func powers() -> Array[int]:
 
 func burst(p: Vector2, lethal: bool, dealt: int) -> void:
 	sound.play(Sound.Cue.BREAK if lethal else Sound.Cue.HIT)
+	if overlay.hits.size() >= 48:
+		return
 	overlay.show_hit(p,dealt,game.elapsed)
 	if lethal:
 		var ghost := box(effects,world(p),Vector3.ONE*0.85,Color.WHITE)
@@ -157,14 +195,32 @@ func sync_views() -> void:
 		if not views.has(e):
 			var body := box(self,world(e.pos),Vector3(0.78,0.74,0.78),CORAL,true)
 			box(body,Vector3.UP*0.38,Vector3(0.42,0.05,0.42),Color("ffb16c"))
+			match e.kind:
+				Combat.K.BRUTE:
+					for side in [-1,1]:
+						box(body,Vector3(side*0.43,0,0),Vector3(0.18,0.85,0.9),Color("7854bc"))
+				Combat.K.ARTILLERY:
+					box(body,Vector3.UP*0.45,Vector3(0.46,0.5,0.46),Color("502733"))
+					box(body,Vector3.UP*0.72,Vector3(0.32,0.04,0.32),Color("ffda54"))
+				Combat.K.SPLITTER:
+					for j in 4:
+						box(body,Vector3.RIGHT.rotated(Vector3.UP,PI*j/2)*0.48,Vector3.ONE*0.29,Color("c8ff79"))
+				Combat.K.CHARGER,Combat.K.RUNNER:
+					box(body,Vector3(0,0,0.5),Vector3(0.25,0.33,0.54),Color("fff5b4"))
 			views[e] = body
 		var node: MeshInstance3D = views[e]
 		node.position = world(e.pos)
 		node.rotation.y = PI/4
-		node.scale.y = 0.06 if e.warning>0 else 1.0+sin(game.elapsed*10+e.pos.x)*0.08
+		if e.kind in [Combat.K.CHARGER,Combat.K.RUNNER]:
+			var heading := e.heading if e.windup>0 or e.rush>0 else e.pos.direction_to(game.player)
+			node.rotation.y = atan2(heading.x,heading.y)
+		node.scale = Vector3.ONE*Combat.E.SIZE[e.kind]
+		node.scale.y *= 0.06 if e.warning>0 else 1.0+sin(game.elapsed*10+e.pos.x)*0.08
 		node.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if e.flash>0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-		node.material_override.albedo_color = Color.WHITE if e.flash>0 else CORAL
+		node.material_override.albedo_color = Color.WHITE if e.flash>0 else Combat.E.COLORS[e.kind]
 		node.get_child(0).visible = e.flash <= 0
+		if e.flash<=0 and not e.status.is_empty():
+			node.material_override.albedo_color = Combat.BOONS[e.status.keys().back()][2]
 	for b in game.shots:
 		if not views.has(b):
 			var length := 1.8 if game.weapon == Combat.Weapon.RAILSHOT else 0.65
@@ -173,7 +229,7 @@ func sync_views() -> void:
 		views[b].rotation.y = atan2(b.dir.x,b.dir.y)
 
 func _physics_process(dt: float) -> void:
-	if not game or paused or game.hp <= 0:
+	if not game or paused or game.hp <= 0 or game.won:
 		return
 	var move := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	move.x += int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
@@ -182,13 +238,23 @@ func _physics_process(dt: float) -> void:
 	var point: Vector3 = Plane(Vector3.UP,0.62).intersects_ray($Camera.project_ray_origin(mouse),$Camera.project_ray_normal(mouse))
 	var held := Input.is_key_pressed(KEY_SPACE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var before := game.hp
-	game.step(dt,move,Vector2(point.x,point.z)-game.player,held,speed,acceleration)
+	var previous_dashes := game.dashes
+	game.step(dt,move,Vector2(point.x,point.z)-game.player,held,speed,acceleration,dash_requested)
+	dash_requested = false
+	if previous_dashes != game.dashes:
+		sound.play(Sound.Cue.DASH)
+	follow(dt)
+	if game.dash_time>0:
+		var trail := box(effects,world(game.player),Vector3(0.82,0.25,0.82),MINT)
+		var tween := trail.create_tween()
+		tween.tween_property(trail,"scale",Vector3.ONE*0.01,0.2)
+		tween.tween_callback(trail.queue_free)
 	if not game.offers.is_empty():
 		set_pause(true)
 	if game.hp < before:
 		sound.play(Sound.Cue.HURT)
 	pilot.position = world(game.player)+Vector3.UP*sin(game.elapsed*5)*0.06
 	pilot.rotation.y = atan2(-game.facing.x,-game.facing.y)
-	pilot.visible = game.immune <= 0 or int(game.immune*14)%2 == 0
+	pilot.visible = game.dash_time>0 or game.immune <= 0 or int(game.immune*14)%2 == 0
 	sync_views()
 	overlay.queue_redraw()

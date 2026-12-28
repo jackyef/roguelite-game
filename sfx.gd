@@ -1,12 +1,13 @@
 extends Node
 
-enum Cue { SEEKER, RAIL, SLASH, HIT, BREAK, HURT, XP, LEVEL }
+enum Cue { SEEKER, RAIL, SLASH, HIT, BREAK, HURT, XP, LEVEL, DASH, ALERT }
 # Start Hz, end Hz, length, noise mix, gain.
 const PATCHES := [
 	[940,340,0.085,0.04,0.10], [680,57,0.21,0.21,0.23],
 	[350,80,0.19,0.94,0.32], [270,90,0.07,0.45,0.21],
 	[470,62,0.15,0.62,0.28], [160,37,0.32,0.31,0.35],
 	[780,1250,0.09,0.02,0.09], [380,1170,0.42,0.01,0.17],
+	[550,85,0.16,0.82,0.24], [410,880,0.25,0.05,0.12],
 ]
 const RATE := 22050
 var voices: Array[AudioStreamPlayer] = []

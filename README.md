@@ -1,4 +1,4 @@
-# Relay — starting boon trial
+# Relay — composable combat trial
 
 From this checkout on Apple Silicon run `./play.sh` and open http://127.0.0.1:8060.
 Requires Python 3.10+ and the project-local Godot 4.8 stable editor. For a fresh
@@ -12,19 +12,19 @@ Run `./play.sh native` for offline practice or `./play.sh test` for the smoke te
 Click or press 1–3. Seeker shoots the nearest active enemy automatically.
 For Railshot and Crescent aim with the mouse and hold left click or Space.
 Move with WASD or arrows. P pauses or resumes. R returns to selection.
-Survive as long as possible. There is no victory timer yet.
+Survive eight waves over three minutes. Shift dashes in the movement
+direction or toward the cursor when stationary. It grants 0.25 seconds of
+immunity and recharges in 1.65 seconds. P also shows current run statistics.
 
 The fixed seed gives each weapon the same spawn rolls for comparison.
 Enemies telegraph for half a second before activation. Hits grant one second
-of immunity. Spawn pressure rises over time with a temporary cap of 80.
+of immunity. Regular spawning throttles at 110 enemies. Splits can exceed this.
 
 Start with combat.gd. Its step method runs at fixed physics intervals.
 Projectiles check the segment traveled each tick to avoid skipping targets.
 Crescent uses a dot product to check the angle from the aim direction.
 arena.gd projects the cursor onto the combat plane and translates simulation
 signals into animations. overlay.gd draws the picker and HUD.
-Next test whether lining up piercing shots and risking close sweeps feel
-worthwhile compared with automatic targeting before adding XP and boons.
 
 ## Damage tuning
 
@@ -37,18 +37,21 @@ and fades out. Damage resolves once at swing start.
 
 M toggles synthesized effects for the session. Audio cues live in sfx.gd.
 
-## Playtest backlog
+## Survival playtest
 
-Test the pacing of XP pickups and the three random choices at each level.
-Defer further camping changes until the build system is playable.
+encounters.gd defines the wave schedule and enemy tuning. Yellow runners
+close gaps quickly. Purple brutes resist knockback. Pink chargers commit
+to the marked line. Orange artillery targets your position and leaves fire
+for three seconds. Green splitters release four small shards on death.
 
-- Try a larger arena. Keep the camera angle fixed and pan when the player
-  approaches the viewport edge. Test aiming during camera movement.
-- Try a ranged enemy that telegraphs a fire projectile and leaves a temporary
-  burning patch on impact. Give players a chance to dodge or kill the shooter.
-- Test ranged enemies against a stationary Crescent build.
-  Check whether a stationary Crescent build still dominates and whether moving
-  feels rewarding. A bigger arena alone still has defensible corners.
+The 56 × 36 arena gives players room to dodge. The fixed-angle camera follows
+only when you leave its central zone. Pillars block movement but allow shots
+through. Compare corner camping with moving between pillars using Crescent.
+Watch whether charge lines and fire remain readable during heavy chains.
+
+B opens the lab. N advances one wave or jumps to the last five seconds
+from wave eight. Assisted results are labeled LAB. Chain depth measures
+successive triggers along one branch, excluding parallel hits.
 
 ## Progression
 
@@ -61,3 +64,28 @@ Wave effects require a wave source before they enter the pool.
 Combat queues waves with a 100 ms delay and resolves up to 12 per tick.
 Only fresh kills and consumed pickups produce waves. Source totals use
 actual HP removed. Run ./play.sh test for the four-enemy chain fixture.
+
+## Shared boons and lab
+
+All three starters share 39 boons. At level 2 one of the three offers always
+changes the attack pattern or adds lightning. Drafts exclude maxed ranks and
+check prerequisites. Each boon has three ranks. B opens the lab after choosing
+a weapon. Click to add ranks, G to surround yourself with 20 enemies, C to
+clear boons, X to toggle XP drafts and B to resume. Editing a build or spawning
+enemies suspends drafts. The lab ignores prerequisites to allow out-of-order
+experiments. R starts a fresh trial outside the lab.
+
+Read boons.gd for descriptions and eligibility. Follow attack → launch → strike
+in combat.gd. Aim and the base delivery come from the starter. A pattern maps
+angles to damage multipliers and sources. Echo replays a pattern once from
+the new player position. Each direction can launch an independent Moonwake.
+All weapon contacts can arc to distinct enemies. Lightning, waves and weapon
+hits apply statuses. Damage ticks don't reapply their own status. Kills from
+any source can spread effects and start waves. Resonance repeats each wave
+once. Freeze has a per-target cooldown. Damage summaries count actual HP lost.
+
+Try these in the lab with G and B.
+
+- Crescent with Crossfire II, Moonwake III and Chain Lightning I
+- Railshot with Freeze, Burn, Thermal Shock and Resonance
+- Seeker with Poison, Contagion, Slow and Frostbite
