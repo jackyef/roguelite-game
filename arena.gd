@@ -11,16 +11,27 @@ const MINT := Color("50ffe0")
 const CORAL := Color("ff5648")
 var pilot := Node3D.new()
 
+var shapes := {}
+var flat_materials := {}
+
 func box(parent: Node3D, pos: Vector3, dimensions: Vector3, color: Color, lit := false) -> MeshInstance3D:
 	var obj := MeshInstance3D.new()
-	var shape := BoxMesh.new()
-	shape.size = dimensions
-	obj.mesh = shape
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	if not shapes.has(dimensions):
+		var shape := BoxMesh.new()
+		shape.size = dimensions
+		shapes[dimensions] = shape
+	obj.mesh = shapes[dimensions]
+	# Lit models mutate their material for status colors and flashes.
+	if lit or not flat_materials.has(color):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = color
+		if lit:
+			obj.material_override = mat
+		else:
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			flat_materials[color] = mat
 	if not lit:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	obj.material_override = mat
+		obj.material_override = flat_materials[color]
 	parent.add_child(obj)
 	obj.position = pos
 	return obj
@@ -195,12 +206,61 @@ func fire(p: Vector2, dir: Vector2) -> void:
 	tween.tween_property(flash,"scale",Vector3.ONE*0.01,0.1)
 	tween.tween_callback(flash.queue_free)
 
+# Each batch shares geometry and material. Only transforms and tint vary.
+func batch(size: Vector3, lit: bool) -> MultiMesh:
+	var node := MultiMeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	if not lit:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = material
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.use_colors = true
+	instances.mesh = mesh
+	node.multimesh = instances
+	add_child(node)
+	return instances
+
+@onready var bodies := batch(Vector3(0.78,0.74,0.78),true)
+@onready var stripes := batch(Vector3(0.42,0.05,0.42),false)
+@onready var flashes := batch(Vector3(0.78,0.74,0.78),false)
+
 func sync_views() -> void:
+	var alive := {}
+	for b in game.shots:
+		alive[b] = true
+	for e in game.enemies:
+		if e.kind!=Combat.K.HUNTER:
+			alive[e] = true
+	for group: MultiMesh in [bodies,stripes,flashes]:
+		if group.instance_count<game.enemies.size():
+			group.instance_count = maxi(64,game.enemies.size()*2)
+	var count := 0
+	var flashing := 0
+	var rotation_basis := Basis(Vector3.UP,PI/4)
 	for item in views.keys():
-		if (item is Combat.Hunter and item not in game.enemies) or (item is Combat.Bolt and item not in game.shots):
+		if not alive.has(item):
 			views[item].queue_free()
 			views.erase(item)
 	for e in game.enemies:
+		if e.kind==Combat.K.HUNTER:
+			var height := 0.06 if e.warning>0 else 1.0+sin(game.elapsed*10+e.pos.x)*0.08
+			var pose := Transform3D(rotation_basis.scaled(Vector3(1,height,1)),world(e.pos))
+			if e.flash>0:
+				flashes.set_instance_transform(flashing,pose)
+				flashes.set_instance_color(flashing,Color.WHITE)
+				flashing += 1
+			else:
+				bodies.set_instance_transform(count,pose)
+				bodies.set_instance_color(count,CORAL if e.status.is_empty() else Combat.BOONS[e.status.keys().back()][2])
+				pose.origin.y += 0.38*height
+				stripes.set_instance_transform(count,pose)
+				stripes.set_instance_color(count,Color("ffb16c"))
+				count += 1
+			continue
 		if not views.has(e):
 			var body := box(self,world(e.pos),Vector3(0.78,0.74,0.78),CORAL,true)
 			box(body,Vector3.UP*0.38,Vector3(0.42,0.05,0.42),Color("ffb16c"))
@@ -230,6 +290,9 @@ func sync_views() -> void:
 		node.get_child(0).visible = e.flash <= 0
 		if e.flash<=0 and not e.status.is_empty():
 			node.material_override.albedo_color = Combat.BOONS[e.status.keys().back()][2]
+	bodies.visible_instance_count = count
+	stripes.visible_instance_count = count
+	flashes.visible_instance_count = flashing
 	for b in game.shots:
 		if not views.has(b):
 			var length := 1.8 if game.weapon == Combat.Weapon.RAILSHOT else 0.65

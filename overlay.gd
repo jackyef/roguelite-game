@@ -221,6 +221,19 @@ func ripple(pos: Vector2, source: String) -> void:
 func lightning(from: Vector2, to: Vector2) -> void:
 	pulses.append({"center":from,"end":to,"time":get_parent().game.elapsed})
 
+# One immutable sprite shared by every XP pickup.
+func gem_texture() -> ImageTexture:
+	var image := Image.create(22,22,false,Image.FORMAT_RGBA8)
+	for y in 22:
+		for x in 22:
+			var d := Vector2(x-10.5,y-10.5).abs()
+			if d.length_squared()<100:
+				image.set_pixel(x,y,Color("61ffbf") if d.x/5+d.y/8<1 else Color("41f7c52a"))
+	return ImageTexture.create_from_image(image)
+
+@onready var gem := gem_texture()
+var pickups := MultiMesh.new()
+
 func progression(g: C) -> void:
 	# Clip the projected arc at the playfield, keeping the HUD clear.
 	var clip := PackedVector2Array([Vector2(0,66),Vector2(1280,66),Vector2(1280,650),Vector2(0,650)])
@@ -235,12 +248,32 @@ func progression(g: C) -> void:
 			draw_polyline(segment,Color(tint,0.28),17,true)
 			draw_polyline(segment,tint,7,true)
 			draw_polyline(segment,WHITE,2,true)
-	for pos in g.drops:
-		var p := project(pos)
-		draw_circle(p,10,Color("41f7c52a"))
-		draw_colored_polygon(PackedVector2Array([p+Vector2.UP*8,p+Vector2.RIGHT*5,p+Vector2.DOWN*8,p+Vector2.LEFT*5]),Color("61ffbf"))
+	if not g.drops.is_empty():
+		if not pickups.mesh:
+			var quad := QuadMesh.new()
+			quad.size = Vector2(22,22)
+			pickups.mesh = quad
+			pickups.transform_format = MultiMesh.TRANSFORM_2D
+		if pickups.instance_count<g.drops.size():
+			pickups.instance_count = maxi(64,g.drops.size()*2)
+		var zero := project(Vector2.ZERO)
+		var projection := Transform2D(project(Vector2.RIGHT)-zero,project(Vector2.DOWN)-zero,zero)
+		var visible_count := 0
+		for pos in g.drops:
+			var point: Vector2 = projection*pos
+			if Rect2(-12,54,1304,608).has_point(point):
+				pickups.set_instance_transform_2d(visible_count,Transform2D(0,point))
+				visible_count += 1
+		pickups.visible_instance_count = visible_count
+		draw_multimesh(pickups,gem)
 	while pulses and g.elapsed-pulses[0].time > 0.25:
 		pulses.pop_front()
+	# Orthographic projection is affine, so every ring shares these offsets.
+	var ring := PackedVector2Array()
+	if pulses:
+		var origin := project(Vector2.ZERO)
+		for i in 41:
+			ring.append(project(Vector2.RIGHT.rotated(i*TAU/40)*g.radius())-origin)
 	for pulse in pulses:
 		var f: float = 1-(g.elapsed-pulse.time)*4
 		if pulse.has("end"):
@@ -255,8 +288,10 @@ func progression(g: C) -> void:
 			draw_polyline(bolt,Color(1,1,0.8,f),2.5,true)
 		else:
 			var points := PackedVector2Array()
-			for i in 41:
-				points.append(project(pulse.center+Vector2.RIGHT.rotated(i*TAU/40)*g.radius()*(1-0.95*pow(f,4))))
+			var center := project(pulse.center)
+			var factor := 1-0.95*pow(f,4)
+			for offset in ring:
+				points.append(center+offset*factor)
 			draw_polyline(points,Color(pulse.color,f),2+4*f,true)
 func draft_menu(g: C) -> void:
 	draw_rect(Rect2(0,0,1280,720),Color("050b19ef"))

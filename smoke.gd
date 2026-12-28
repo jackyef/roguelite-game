@@ -5,6 +5,16 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
+	var grid := C.new(C.Weapon.SEEKER,1)
+	var left := grid.add_enemy(Vector2(-0.1,-0.1),C.K.HUNTER)
+	var right := grid.add_enemy(Vector2(0.1,0.1),C.K.HUNTER)
+	var warning := grid.add_enemy(Vector2.ZERO,C.K.HUNTER)
+	left.warning = 0
+	right.warning = 0
+	grid.separate()
+	assert(is_equal_approx(left.pos.distance_to(right.pos),0.93))
+	assert(warning.pos==Vector2.ZERO)
+	assert(left.pos.is_equal_approx(-right.pos))
 	survival()
 	signatures()
 	progression()

@@ -430,6 +430,26 @@ func advance_shots(dt: float) -> void:
 		if (not rail and not b.hit.is_empty()) or b.distance>=18*reach_scale() or absf(b.pos.x)>LIMIT.x+1 or absf(b.pos.y)>LIMIT.y+1:
 			shots.remove_at(i)
 
+# One pass over a snapshot. Contacts introduced by a push resolve next tick.
+func separate() -> void:
+	var cells := {}
+	for e in enemies:
+		if e.hp<=0 or e.warning>0:
+			continue
+		var cell := Vector2i(e.pos.floor())
+		for y in range(cell.y-1,cell.y+2):
+			for x in range(cell.x-1,cell.x+2):
+				var bucket: Array = cells.get(Vector2i(x,y),[])
+				for other: Hunter in bucket:
+					var gap := e.pos-other.pos
+					if gap.length_squared()<0.85:
+						var shift := (gap.normalized() if gap != Vector2.ZERO else Vector2.RIGHT)*(0.93-gap.length())*0.5
+						e.pos += shift
+						other.pos -= shift
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(e)
+
 func step(dt: float, move: Vector2, aim: Vector2, held: bool, speed: float, acceleration: float, dash := false) -> void:
 	if not offers.is_empty() or hp <= 0 or won:
 		return
@@ -480,6 +500,7 @@ func step(dt: float, move: Vector2, aim: Vector2, held: bool, speed: float, acce
 		if target.hp>0 and target.status:
 			tick_status(target)
 	resolve_waves()
+	separate()
 	for i in range(enemies.size()-1,-1,-1):
 		var e := enemies[i]
 		if e.hp <= 0:
@@ -489,15 +510,6 @@ func step(dt: float, move: Vector2, aim: Vector2, held: bool, speed: float, acce
 		if e.warning > 0:
 			continue
 		e.flash = maxf(0,e.flash-dt)
-		for j in i:
-			var other := enemies[j]
-			if other.warning > 0 or other.hp <= 0:
-				continue
-			var gap := e.pos-other.pos
-			if gap.length_squared() < 0.85:
-				var shift := (gap.normalized() if gap != Vector2.ZERO else Vector2.RIGHT)*(0.93-gap.length())*0.5
-				e.pos += shift
-				other.pos -= shift
 		var before := e.pos
 		var pace := minf(3.9,2.35+elapsed*0.01)
 		if e.status.has("Slow"):
@@ -616,16 +628,17 @@ func resolve_waves() -> void:
 			pending.append({"pos":center,"source":source,"depth":depth+1,"due":elapsed+0.1,"repeat":true})
 		wave.emit(center,source)
 		var nearest: Hunter
+		var reach := radius()
 		var best := 6.0
 		for e in enemies:
 			if e.hp <= 0 or e.warning > 0:
 				continue
 			var dist := center.distance_to(e.pos)
-			if dist <= radius():
+			if dist <= reach:
 				damage(e,amount,center.direction_to(e.pos),source,depth)
 			if e.hp <= 0:
 				continue
-			if ranks.has("Gravity Well") and dist <= radius()+ranks["Gravity Well"]:
+			if ranks.has("Gravity Well") and dist <= reach+ranks["Gravity Well"]:
 				e.push = e.pos.direction_to(center)*minf(11,sqrt(52*dist))
 			if dist < best:
 				best = dist

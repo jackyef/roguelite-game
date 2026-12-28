@@ -113,3 +113,22 @@ active enemies separation can check 124,750 pairs per tick. View cleanup
 also scans enemy arrays per node. Time these separately from effect creation
 before optimizing. Slow frames limit physics catch-up, so kills per wall-clock
 second also depend on simulation throughput.
+
+## Optimized browser results
+
+Two consecutive local runs of T with the same four-second stages.
+
+| Hunters | FPS A / B | p95 ms A / B | Peak FX A / B | Kills A / B |
+|---|---|---|---|---|
+| 100 | 116.0 / 117.9 | 11.4 / 11.5 | 162 / 165 | 430 / 430 |
+| 250 | 90.7 / 119.9 | 16.3 / 13.2 | 219 / 219 | 1588 / 1588 |
+| 500 | 76.3 / 119.7 | 17.6 / 14.6 | 246 / 246 | 3133 / 3133 |
+
+Combat.separate uses one-unit cells and checks the eight neighboring cells
+plus the current cell. Crowds resolve in a different order, so seeded outcomes
+can change. Dense clusters can still take quadratic work. Arena uses MultiMesh
+for hunters, shares immutable effect resources and tracks other live views by
+key. Overlay batches XP and reuses projected offsets for orthographic rings.
+The grid, hunter batches and ring changes alone reached 27.2 FPS at 500.
+Treat these as short stress samples. Mixed waves have different costs and
+the first 500 run still exceeded the 16.7 ms frame budget at p95.
