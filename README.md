@@ -132,3 +132,18 @@ key. Overlay batches XP and reuses projected offsets for orthographic rings.
 The grid, hunter batches and ring changes alone reached 27.2 FPS at 500.
 Treat these as short stress samples. Mixed waves have different costs and
 the first 500 run still exceeded the 16.7 ms frame budget at p95.
+
+## GitHub Pages
+
+[Play Relay](https://jackyef.github.io/roguelite-game/)
+
+Run `./deploy-pages.sh --check` to test the release export locally.
+Run `./deploy-pages.sh jackyef/roguelite-game` to publish the current working tree
+to a dedicated gh-pages branch over SSH. Use a repository you control.
+The script builds in a temporary directory and pushes the index files
+and .nojekyll. The game pack is downloadable and can be inspected.
+
+In the target repository's Pages settings select deployment from a branch,
+gh-pages, root. Subsequent releases use the same command. A push to main
+alone does not publish a release. Set GODOT to use an alternative Godot 4.8
+executable with matching web templates already installed.
